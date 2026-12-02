@@ -1,0 +1,5 @@
+{
+  "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ZGGG&data=tmpf&data=dwpf&data=relh&data=sknt&data=drct&data=gust&data=metar&year1=2025&month1=12&day1=21&year2=2025&month2=12&day2=22&tz=Asia%2FShanghai&format=onlycomma&report_type=3&report_type=4",
+  "retrieved_at": "2026-12-02T01:10:34.352109+00:00",
+  "sha256": "17f51a0c49156cfcebbe9c28740ff25cf71e74b9eb3b0370219cee1f10da12f0"
+}

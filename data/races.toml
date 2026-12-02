@@ -1,0 +1,62 @@
+# Coordinates are approximate points near each race start.
+# Weather windows include the hourly grid points around the race.
+
+[[races]]
+id = "shenzhen-2026"
+name = "Shenzhen Marathon 2026"
+date = 2026-12-06
+timezone = "Asia/Shanghai"
+latitude = 22.5433
+longitude = 114.0585
+window_start = "07:00"
+window_end = "14:00"
+monitor = true
+source = "https://www.sz.gov.cn/szzt2010/szwtt/wthd/content/post_12992633.html"
+
+[[races]]
+id = "guangzhou-2026"
+name = "Guangzhou Marathon 2026"
+date = 2026-12-20
+timezone = "Asia/Shanghai"
+latitude = 23.1400
+longitude = 113.3220
+window_start = "06:00"
+window_end = "13:00"
+monitor = true
+source = "https://tyj.gz.gov.cn/bmzc/xwbd/content/post_10989208.html"
+
+[[races]]
+id = "bangkok-2027"
+name = "Bangkok Marathon 2027"
+date = 2027-01-10
+timezone = "Asia/Bangkok"
+latitude = 13.7499
+longitude = 100.4940
+window_start = "00:00"
+window_end = "07:00"
+monitor = true
+source = "https://www.bkkmarathon.com/RaceInformation/6a0416c2d573bf00132949c9/langEN"
+
+[[races]]
+id = "tokyo-2027"
+name = "Tokyo Marathon 2027"
+date = 2027-03-07
+timezone = "Asia/Tokyo"
+latitude = 35.6896
+longitude = 139.6921
+window_start = "09:00"
+window_end = "17:00"
+monitor = true
+source = "https://www.marathon.tokyo/en/about/outline/"
+
+[[races]]
+id = "honolulu-2026"
+name = "Honolulu Marathon 2026"
+date = 2026-12-13
+timezone = "Pacific/Honolulu"
+latitude = 21.2939
+longitude = -157.8548
+window_start = "05:00"
+window_end = "11:00"
+monitor = false
+source = "https://www.honolulumarathon.org/key-information/getting-to-the-start"

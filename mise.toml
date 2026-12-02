@@ -1,0 +1,11 @@
+[tools]
+python = "3.12.16"
+uv = "0.13.9"
+
+[tasks.sync]
+description = "Install the locked Python environment"
+run = "uv sync --locked"
+
+[tasks.weather]
+description = "Run the Marathon Weather CLI"
+run = "uv run --locked marathon-weather"
