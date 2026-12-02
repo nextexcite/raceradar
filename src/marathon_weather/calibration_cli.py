@@ -10,7 +10,7 @@ from statistics import NormalDist
 import tempfile
 from zoneinfo import ZoneInfo
 
-from . import benchmark, calibration, radar, store
+from . import benchmark, calibration, radar, store, tokyo_calibration
 
 
 DEFAULT_DB = Path("data/calibration.duckdb")
@@ -38,6 +38,11 @@ def add_parser(commands) -> None:
     replay.add_argument("--day", type=date.fromisoformat, required=True)
     replay.add_argument("--lead-hours", type=int, choices=[lead * 24 for lead in benchmark.LEAD_DAYS])
     replay.add_argument("--model-file", type=Path, default=DEFAULT_MODEL)
+    tokyo = actions.add_parser("tokyo", help="Replay Tokyo's two-station ambient temperature model")
+    tokyo.add_argument("--day", type=date.fromisoformat, required=True)
+    tokyo.add_argument("--observations", type=Path, required=True)
+    tokyo.add_argument("--forecasts", type=Path, required=True)
+    tokyo.add_argument("--organizer", type=Path)
     shadow = actions.add_parser("shadow", help="Check trained-model applicability to a live race")
     shadow.add_argument("race_id")
     shadow.add_argument("--model-file", type=Path, default=DEFAULT_MODEL)
@@ -64,6 +69,9 @@ def write_model(path: Path, payload: dict) -> None:
 
 
 def run(args) -> int:
+    if args.calibration_action == "tokyo":
+        output_json(tokyo_calibration.evaluate(args.day, args.observations, args.forecasts, args.organizer))
+        return 0
     if args.calibration_action == "collect":
         statuses = benchmark.collect(args.benchmark_db, args.city, args.first, args.last,
                                      args.model or list(benchmark.MODELS), args.raw_dir)

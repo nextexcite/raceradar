@@ -100,6 +100,11 @@ uv run --locked python scripts/replay_course_calibration.py \
 V2 is a shadow model. Lower errors at the city stations did not translate to
 reliable estimates at the Tokyo start and finish reported by the organizer.
 
+Tokyo's v3 shadow replay uses neighborhood station panels to estimate the
+temperature rise while preserving the v2 temperature at 09:00 local time.
+The [Tokyo v3 report](docs/tokyo-ambient-v3.md) describes the historical
+validation and includes the CLI command and input schema.
+
 ## Capture weather
 
 ```bash
