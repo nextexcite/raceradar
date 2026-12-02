@@ -11,7 +11,7 @@ The first experiment replays the simulated wet-bulb globe temperature (WBGT) fie
 
 The replay interpolates the time series at the runner's passage through each segment midpoint. It scales the model's 42.3 km mesh to 42.195 km and assumes a constant pace. The 10:00 start is a hypothetical comparison. Values describe simulated conditions along the runner trajectory.
 
-The original UCanWBGT single-point example also ran end to end and returned 28.543°C WBGT for its synthetic inputs. The course replay uses the upstream Paris simulation outputs. Tokyo street geometry and race-day exposure observations are needed for a Tokyo implementation and validation.
+The original UCanWBGT single-point example also ran end to end and returned 28.543°C WBGT for its synthetic inputs. The Paris replay uses the upstream simulation outputs. The [follow-up experiment](multi-race-heat-experiment.md) runs the solver with race-day weather and street geometry for Tokyo 2025, Tokyo 2026, and Chicago 2024.
 
 ## Reproduce
 
