@@ -39,6 +39,27 @@ collects forecasts from 14 local days out through race day.
 | Bangkok | 2027-01-10 | 00:00–07:00 |
 | Tokyo | 2027-03-07 | 09:00–17:00 |
 
+## Runner intelligence
+
+```bash
+mise run weather radar shenzhen-2026 --finish 3:45 --finish 4:00
+mise run weather radar guangzhou-2026 --wave 07:20 --finish 4:00
+```
+
+The radar follows the start waves through halfway, 30 km and the finish.
+It compares current ensemble results and matching forecast hours in the last
+two snapshots of each product. Archived comparisons flag a 2°C median
+temperature shift, 20 percentage point change in hourly rain share or
+15 km/h gust shift. Temperature and dew point at split times use linear
+interpolation between adjacent hours. Rain and gusts keep their preceding
+hour semantics. The automated model uses these facts with official advisories
+to explain which race decisions to revisit.
+
+The warm-humid planning trigger is air temperature at least 24°C and dew
+point at least 20°C. This is an editorial trigger for reviewing pacing and
+kit. Official flags and locally measured WBGT take precedence. See the
+[IOC heat consensus](https://pmc.ncbi.nlm.nih.gov/articles/PMC9811094/).
+
 ## Capture weather
 
 ```bash

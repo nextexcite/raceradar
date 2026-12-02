@@ -3,6 +3,9 @@
 
 [[races]]
 id = "shenzhen-2026"
+waves = ["07:00", "07:12", "07:25"]
+weather_authority = "https://weather.sz.gov.cn/"
+rain_radar = "https://www.hko.gov.hk/sc/wxinfo/radars/radar_range0.htm"
 name = "Shenzhen Marathon 2026"
 date = 2026-12-06
 timezone = "Asia/Shanghai"
@@ -15,6 +18,9 @@ source = "https://www.sz.gov.cn/szzt2010/szwtt/wthd/content/post_12992633.html"
 
 [[races]]
 id = "guangzhou-2026"
+waves = ["07:00", "07:10", "07:20", "07:30"]
+weather_authority = "https://gd.cma.gov.cn/"
+rain_radar = "https://www.hko.gov.hk/en/wxinfo/radars/radar.htm"
 name = "Guangzhou Marathon 2026"
 date = 2026-12-20
 timezone = "Asia/Shanghai"
@@ -27,6 +33,9 @@ source = "https://tyj.gz.gov.cn/bmzc/xwbd/content/post_10989208.html"
 
 [[races]]
 id = "bangkok-2027"
+waves = ["00:30"]
+weather_authority = "https://www.tmd.go.th/en/"
+rain_radar = "https://weather.tmd.go.th/"
 name = "Bangkok Marathon 2027"
 date = 2027-01-10
 timezone = "Asia/Bangkok"
@@ -39,6 +48,9 @@ source = "https://www.bkkmarathon.com/RaceInformation/6a0416c2d573bf00132949c9/l
 
 [[races]]
 id = "tokyo-2027"
+waves = ["09:10"]
+weather_authority = "https://www.jma.go.jp/jma/indexe.html"
+rain_radar = "https://www.jma.go.jp/bosai/en_nowc/"
 name = "Tokyo Marathon 2027"
 date = 2027-03-07
 timezone = "Asia/Tokyo"
@@ -51,6 +63,8 @@ source = "https://www.marathon.tokyo/en/about/outline/"
 
 [[races]]
 id = "honolulu-2026"
+waves = ["05:00"]
+weather_authority = "https://www.weather.gov/hfo/"
 name = "Honolulu Marathon 2026"
 date = 2026-12-13
 timezone = "Pacific/Honolulu"

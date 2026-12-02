@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import duckdb
 
-from . import metar, provider, store
+from . import metar, provider, radar, store
 
 
 GUANGZHOU = (
@@ -311,6 +311,11 @@ def parser() -> argparse.ArgumentParser:
         if command == "metar":
             sub.add_argument("--station", required=True)
             sub.add_argument("--from-dir", type=Path)
+    insight = commands.add_parser("radar", help="Show race decisions, split exposure and forecast changes")
+    insight.add_argument("race_id")
+    insight.add_argument("--watchlist", type=Path, default=Path("data/races.toml"))
+    insight.add_argument("--finish", action="append", default=[], help="Goal as H:MM, repeat to compare")
+    insight.add_argument("--wave", type=local_time, help="Override the listed race wave starts")
     watch = commands.add_parser("monitor", help="Collect for races within 14 local days")
     watch.add_argument("--watchlist", type=Path, default=Path("data/races.toml"))
     watch.add_argument("--model", help="Open-Meteo ensemble model")
@@ -340,6 +345,8 @@ def main() -> int:
             status(args)
         elif args.command == "brief":
             brief(args)
+        elif args.command == "radar":
+            print(radar.report(args.db, args.watchlist, args.race_id, args.finish, args.wave))
         else:
             race = open_race(args)
             days = [race[5]] if args.command == "forecast" else args.dates
