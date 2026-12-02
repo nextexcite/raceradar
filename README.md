@@ -1,0 +1,105 @@
+# RaceRadar
+
+Collects hourly race-window forecasts and reanalysis for any race registered
+with coordinates, an IANA time zone, a date, and a local time window. The
+Guangzhou checkpoint also carries the original station and race-history tables
+and the newly downloaded airport observations.
+
+## Run the project
+
+Install [mise](https://mise.jdx.dev/getting-started.html). The monitor command
+initializes a fresh DuckDB if necessary. To resume the original Guangzhou
+history and captured forecasts, place the saved checkpoint at
+`data/guangzhou_marathon_weather.duckdb`. DuckDB 2.0 is required for this
+file's storage format.
+
+```bash
+mise trust
+mise install
+mise run sync
+mise run weather monitor
+mise run weather status
+```
+
+The current workspace also supports `uv run --locked marathon-weather ...`.
+Use the global `--db PATH` option or `MARATHON_WEATHER_DB` to select another
+database. For an empty database, run `mise run weather init`; add
+`--seed-guangzhou` to register the Guangzhou race window.
+
+## Watchlist
+
+`data/races.toml` defines active race editions and source links. `mise run
+weather monitor` is one collection pass. It registers watchlist races and
+collects forecasts from 14 local days out through race day.
+
+| Race | Local race date | Local weather window |
+|---|---|---|
+| Shenzhen | 2026-12-06 | 07:00–14:00 |
+| Guangzhou | 2026-12-20 | 06:00–13:00 |
+| Bangkok | 2027-01-10 | 00:00–07:00 |
+| Tokyo | 2027-03-07 | 09:00–17:00 |
+
+## Capture weather
+
+```bash
+mise run weather forecast guangzhou-2026
+mise run weather archive guangzhou-2026 2019-12-08 2020-12-13 2023-12-10 2024-12-08 2025-12-21
+mise run weather metar guangzhou-2026 --station ZGGG 2025-12-21
+mise run weather brief guangzhou-2026
+```
+
+The forecast command defaults to the ECMWF IFS 0.25° ensemble via
+Open-Meteo. Use `--model` to select another ensemble product or
+`--deterministic` to use the single-forecast endpoint. The brief shows
+hourly medians, temperature P10–P90, and the share of available members
+with at least 0.1 mm of precipitation in the preceding hour. This fraction
+is a raw ensemble estimate. Member counts appear alongside the estimate.
+
+Guangzhou uses a point near the Tianhe Sports Center and a 06:00–13:00
+Asia/Shanghai window on 2026-12-20. The recovered race record lists 07:00,
+07:10, 07:20, and 07:30 as wave starts. This engine requests race-day forecasts within 16 UTC dates including
+today. Individual models may have shorter usable ranges. The Guangzhou handoff calls for daily collection from
+2026-12-06. The engine exits successfully with an explicit horizon status
+when contacted too early.
+
+To add a city, choose a point representative of the start or course.
+For example, Honolulu starts at Ala Moana Boulevard at 05:00 local time.
+
+```bash
+mise run weather race-add honolulu-2026 --name "Honolulu Marathon 2026" \
+  --latitude 21.2939 --longitude=-157.8548 --timezone Pacific/Honolulu \
+  --date 2026-12-13 --start 05:00 --end 11:00
+mise run weather forecast honolulu-2026
+```
+
+## Data and continuity
+
+| Table | Contents |
+|---|---|
+| `main.*` | Recovered Guangzhou schema, including official race links, the legacy comparison view, and the original station samples |
+| `engine.races` | Race points and windows |
+| `engine.acquisitions` | Provider, model or airport, retrieval time in UTC, request URL, SHA-256, and original payload content |
+| `engine.weather` | Normalized UTC observations or estimates, joined through acquisition ID |
+| `engine.ensemble_ranges` | Per-hour temperature P10/P90 and available temperature and precipitation member counts |
+
+The acquisition kind distinguishes [Open-Meteo forecast](https://open-meteo.com/en/docs) and [ensemble](https://open-meteo.com/en/docs/ensemble-api),
+[ERA5 reanalysis](https://open-meteo.com/en/docs/historical-weather-api), and
+[IEM airport observations](https://mesonet.agron.iastate.edu/request/download.phtml).
+Forecast snapshots record retrieval time. The endpoints used here lack an
+explicit model initialization or issue timestamp. ERA5 values are
+gridded estimates. ZGGG observations describe airport conditions. The source archive
+includes full-day IEM CSV responses and SHA-256 manifests for all five
+Guangzhou historical editions. Raw payloads
+remain available inside DuckDB for all acquisitions.
+
+Ingestion writes the payload and normalized samples in one transaction. It preserves
+new forecast content while deduplicating an identical forecast from the same UTC
+retrieval day. Archives retain distinct payload revisions. Keep the newest database
+checkpoint as the working state. After a run, close DuckDB before publishing the
+next database version and use a version guard for writeback. Use a single writer.
+
+This implementation uses one weather point per race. Hourly data, valid times,
+and units are retained. Course-segment wind exposure, station-validated WBGT,
+and forecast error scoring require additional data and methods.
+
+Run the regression checks with `mise exec -- uv run --locked python -m unittest discover -s tests -v`.
