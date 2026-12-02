@@ -60,6 +60,29 @@ point at least 20°C. This is an editorial trigger for reviewing pacing and
 kit. Official flags and locally measured WBGT take precedence. See the
 [IOC heat consensus](https://pmc.ncbi.nlm.nih.gov/articles/PMC9811094/).
 
+## Train and replay the calibration model
+
+```bash
+mise run weather calibration collect guangzhou --first 2025-11-01 --last 2025-12-31
+mise run weather calibration train --city guangzhou --output data/guangzhou-experiment.json
+mise run weather calibration replay guangzhou --day 2025-12-21 --lead-hours 24
+mise run weather calibration shadow shenzhen-2026 --refresh-station
+```
+
+The checked-in `data/calibration-v1.json` contains the initial four-city model
+and its evaluation. The separate `data/calibration.duckdb` checkpoint supplies
+the replay data. The explicit training output above preserves the bundled model.
+Replay uses only the source versions recorded by the selected model. Collection
+retains original receipts and raw bodies, with matched hourly data isolated from
+the operational forecast database.
+
+The historical benchmark uses deterministic fixed-lead ECMWF and GFS forecasts
+verified at airport stations. The shadow command can draw a prospective
+station estimate from a matching product. RaceRadar's current course brief
+continues to use its live ensemble evidence. See the
+[benchmark results](docs/calibration-benchmark.md) for the model comparison and
+coverage limits.
+
 ## Capture weather
 
 ```bash

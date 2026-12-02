@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import duckdb
 
-from . import metar, provider, radar, store
+from . import calibration_cli, metar, provider, radar, store
 
 
 GUANGZHOU = (
@@ -320,6 +320,7 @@ def parser() -> argparse.ArgumentParser:
     watch.add_argument("--watchlist", type=Path, default=Path("data/races.toml"))
     watch.add_argument("--model", help="Open-Meteo ensemble model")
     watch.set_defaults(deterministic=False)
+    calibration_cli.add_parser(commands)
     commands.add_parser("status", help="Show stored races and acquisition counts")
     return cli
 
@@ -341,6 +342,8 @@ def main() -> int:
             result({"database": str(args.db), "race_inserted": inserted})
         elif args.command == "monitor":
             return monitor(args)
+        elif args.command == "calibration":
+            return calibration_cli.run(args)
         elif args.command == "status":
             status(args)
         elif args.command == "brief":
