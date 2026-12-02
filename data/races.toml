@@ -60,6 +60,12 @@ window_start = "09:00"
 window_end = "17:00"
 monitor = true
 source = "https://www.marathon.tokyo/en/about/outline/"
+course_source = "https://www.marathon.tokyo/en/about/course/"
+checkpoints = [
+    { km = 21.0975, name = "Ryogoku near Ninohashi", latitude = 35.692296, longitude = 139.797915 },
+    { km = 30.0, name = "Meijiza, Hamacho", latitude = 35.687851, longitude = 139.786498 },
+    { km = 42.195, name = "Gyoko-dori, Wadakura Gate", latitude = 35.682232, longitude = 139.762148 },
+]
 
 [[races]]
 id = "honolulu-2026"

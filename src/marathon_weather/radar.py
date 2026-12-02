@@ -41,6 +41,32 @@ class Snapshot:
     model: str
     retrieved_at: datetime
     points: dict[datetime, Point]
+    grid: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class CourseCheckpoint:
+    km: float
+    name: str
+    latitude: float
+    longitude: float
+
+    @property
+    def location(self) -> tuple[float, float, float]:
+        return self.km, self.latitude, self.longitude
+
+
+def course_checkpoints(config: dict) -> dict[float, CourseCheckpoint]:
+    checkpoints = {}
+    distances = {km for _, km in MILESTONES if km > 0}
+    for item in config.get("checkpoints", []):
+        point = CourseCheckpoint(float(item["km"]), item["name"], float(item["latitude"]), float(item["longitude"]))
+        if point.km not in distances or point.km in checkpoints:
+            raise ValueError(f"unknown or duplicate marathon checkpoint distance {point.km}")
+        if not point.name.strip() or not -90 <= point.latitude <= 90 or not -180 <= point.longitude <= 180:
+            raise ValueError(f"invalid marathon checkpoint at {point.km} km")
+        checkpoints[point.km] = point
+    return checkpoints
 
 
 def duration(value: str) -> timedelta:
@@ -55,18 +81,32 @@ def load_watchlist(path: Path) -> dict:
         return {race["id"]: race for race in tomllib.load(file)["races"]}
 
 
-def snapshots_for(con, race_id: str, race_date: date) -> list[Snapshot]:
-    acquisitions = con.execute("""
-        SELECT acquisition_id, provider, model, retrieved_at
-        FROM engine.acquisitions
-        WHERE race_id = ? AND edition_date = ? AND kind = 'forecast'
+def snapshots_for(con, race_id: str, race_date: date, checkpoint: CourseCheckpoint | None = None) -> list[Snapshot]:
+    has_checkpoints = con.execute("""
+        SELECT count(*) FROM information_schema.tables
+        WHERE table_schema = 'engine' AND table_name = 'forecast_checkpoints'
+    """).fetchone()[0]
+    if checkpoint is not None and not has_checkpoints:
+        return []
+    join = "LEFT JOIN engine.forecast_checkpoints c USING (acquisition_id)" if has_checkpoints else ""
+    parameters = [race_id, race_date]
+    condition = "AND c.acquisition_id IS NULL" if has_checkpoints else ""
+    if checkpoint is not None:
+        condition = "AND c.distance_km = ? AND c.latitude = ? AND c.longitude = ?"
+        parameters.extend(checkpoint.location)
+    acquisitions = con.execute(f"""
+        SELECT a.acquisition_id, provider, model, retrieved_at,
+               try_cast(json_extract(try_cast(raw_payload AS JSON), '$.latitude') AS DOUBLE),
+               try_cast(json_extract(try_cast(raw_payload AS JSON), '$.longitude') AS DOUBLE)
+        FROM engine.acquisitions a {join}
+        WHERE race_id = ? AND edition_date = ? AND kind = 'forecast' {condition}
         QUALIFY row_number() OVER (
-            PARTITION BY provider, model ORDER BY retrieved_at DESC, acquisition_id DESC
+            PARTITION BY provider, model ORDER BY retrieved_at DESC, a.acquisition_id DESC
         ) <= 2
-        ORDER BY retrieved_at DESC, acquisition_id DESC
-    """, [race_id, race_date]).fetchall()
+        ORDER BY retrieved_at DESC, a.acquisition_id DESC
+    """, parameters).fetchall()
     snapshots = []
-    for key, source, model, retrieved_at in acquisitions:
+    for key, source, model, retrieved_at, latitude, longitude in acquisitions:
         rows = con.execute("""
             SELECT w.valid_at, w.temperature_c, w.dew_point_c,
                    w.precipitation_probability_pct, w.wind_gust_kmh, w.shortwave_radiation_wm2,
@@ -75,7 +115,8 @@ def snapshots_for(con, race_id: str, race_date: date) -> list[Snapshot]:
             WHERE w.acquisition_id = ? ORDER BY w.valid_at
         """, [key]).fetchall()
         points = {row[0]: Point(*row) for row in rows}
-        snapshots.append(Snapshot(source, model, retrieved_at, points))
+        grid = (latitude, longitude) if latitude is not None and longitude is not None else None
+        snapshots.append(Snapshot(source, model, retrieved_at, points, grid))
     return snapshots
 
 
@@ -183,6 +224,7 @@ def render(con, race: tuple, config: dict, finishes: list[timedelta],
     if days < 0 or now > end:
         lines.append("The selected running window has ended. Use archived forecast snapshots for review.")
         return "\n".join(lines)
+    checkpoints = course_checkpoints(config)
     latest = {}
     previous = {}
     for snap in snapshots_for(con, race_id, race_date):
@@ -238,6 +280,13 @@ def render(con, race: tuple, config: dict, finishes: list[timedelta],
         lines.append("Pack tested wet-weather kit as a backup and check official radar close to the start.")
     if gust and gust[0] >= GUST_KMH and (heat or rain and rain[0] >= RAIN_SHARE_PCT):
         lines.append("On exposed stretches, pace by effort if gusts materialize.")
+    site_models = {}
+    for km, checkpoint in checkpoints.items():
+        by_model = {}
+        for snap in snapshots_for(con, race_id, race_date, checkpoint):
+            if now - snap.retrieved_at <= FRESH_AGE:
+                by_model.setdefault((snap.source, snap.model), snap)
+        site_models[km] = list(by_model.values())
     lines += ["", "## What you may encounter", "",
               "Times span the selected waves. Temperatures and dew points are ranges across the sampled waves and available model medians.", "",
               "| Finish goal | Point | Local time | Air °C | Dew point °C |",
@@ -247,8 +296,11 @@ def render(con, race: tuple, config: dict, finishes: list[timedelta],
             elapsed = goal * (km / MARATHON_KM)
             times = [(start.astimezone(timezone.utc) + elapsed).astimezone(zone) for start in waves]
             at = f"{times[0]:%H:%M}" if len(times) == 1 else f"{times[0]:%H:%M}–{times[-1]:%H:%M}"
-            temp = [v for target in times for v in model_values(models, target, "temperature")]
-            dew = [v for target in times for v in model_values(models, target, "dew_point")]
+            point_models = site_models[km] if km in checkpoints else models
+            temp = [v for target in times for v in model_values(point_models, target, "temperature")]
+            dew = [v for target in times for v in model_values(point_models, target, "dew_point")]
+            if km in checkpoints:
+                point_label = f"{point_label} · {checkpoints[km].name}"
             lines.append(f"| {format_duration(goal)} | {point_label} | {at} | {sample_range(temp)} | {sample_range(dew)} |")
     if rain:
         lines += ["", f"Highest hourly precip signal was {rain[0]:.0f}% in the hour ending {rain[1].astimezone(zone):%H:%M} "
@@ -260,6 +312,10 @@ def render(con, race: tuple, config: dict, finishes: list[timedelta],
         lines += ["", f"Peak median solar irradiance was {solar[0]:.0f} W/m² in the hour ending "
                   f"{solar[1].astimezone(zone):%H:%M} ({solar[2]})."]
     lines += ["", "## Confidence and changes", ""]
+    if any(snap.grid is not None and (snap.source, snap.model) in latest
+           and snap.grid == latest[(snap.source, snap.model)].grid
+           for samples in site_models.values() for snap in samples):
+        lines.append("- Some named checkpoints share the start area's forecast grid for at least one model.")
     aligned = []
     for at in sorted({p.valid_at for _, p in valid_points}):
         temperatures = model_values(models, at, "temperature")
@@ -282,11 +338,14 @@ def render(con, race: tuple, config: dict, finishes: list[timedelta],
     lines += ["", "## What to check next", "",
               "Use the next model update to see if the same signal persists. In the final hours, "
               "check organizer instructions, local warnings and live rainfall before changing kit or the start plan.",
-              "", "Air and dew point come from one model grid point near the start. "
+              "", ("Named checkpoints use separate forecasts for their approximate course coordinates. "
+                   "Dashes indicate unavailable or stale checkpoint forecasts. Race-window alerts use the start area. "
+                   if checkpoints else "Air and dew point come from one model grid point near the start. ") +
               "Approximate split times assume constant speed. The warm-humid planning trigger is "
               f"air ≥{HEAT_TEMPERATURE_C}°C and dew point ≥{HEAT_DEW_POINT_C}°C at the same time. "
               "Official heat guidance and measured WBGT take precedence."]
-    links = [("Race organizer", config.get("source")), ("Local weather authority", config.get("weather_authority")),
+    links = [("Race organizer", config.get("source")), ("Course map", config.get("course_source")),
+             ("Local weather authority", config.get("weather_authority")),
              ("Official rain radar", config.get("rain_radar")), ("IOC guidance for sport in heat", IOC_HEAT)]
     lines += ["", " · ".join(f"[{title}]({url})" for title, url in links if url)]
     return "\n".join(lines)

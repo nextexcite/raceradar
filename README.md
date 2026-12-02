@@ -107,6 +107,20 @@ validation and includes the CLI command and input schema.
 
 ## Capture weather
 
+The Tokyo 2027 watchlist includes the halfway, 30 km and finish checkpoints.
+The normal `monitor` and `forecast` commands collect forecasts for those
+locations when the race is within range. `radar --finish 3:45` samples them at
+the runner's estimated passage times. Each checkpoint acquisition retains its
+requested coordinates and raw provider response. Forecasts that are missing or
+stale appear as dashes. Race-window alerts continue to use the start area.
+
+Checkpoint coordinates are approximate. They match landmarks on the
+[official course map](https://www.marathon.tokyo/en/about/course/) using the
+[TrailSplits reconstruction](https://trailsplits.com/races/tokyo-marathon).
+Several checkpoints can share one weather-model grid cell. The radar flags
+that condition when the provider reports matching grid coordinates. This
+is a checkpoint forecast, with local shade and street-level wind still to be modeled.
+
 ```bash
 mise run weather forecast guangzhou-2026
 mise run weather archive guangzhou-2026 2019-12-08 2020-12-13 2023-12-10 2024-12-08 2025-12-21

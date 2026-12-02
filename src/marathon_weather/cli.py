@@ -6,7 +6,6 @@ import json
 import os
 import re
 import sys
-import tomllib
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -44,8 +43,13 @@ def open_race(args) -> tuple:
         return store.get_race(con, args.race_id)
 
 
-def acquire_weather(args, race: tuple, day: date, kind: str) -> dict:
+def acquire_weather(args, race: tuple, day: date, kind: str,
+                    checkpoint: radar.CourseCheckpoint | None = None) -> dict:
     race_id, _, lat, lon, zone, _, start, end = race
+    if checkpoint is not None:
+        if kind != "forecast":
+            raise ValueError("checkpoint acquisition requires a forecast")
+        lat, lon = checkpoint.latitude, checkpoint.longitude
     start_utc, end_utc = store.utc_window(day, start, end, zone)
     now = datetime.now(timezone.utc)
     effective_start = start_utc
@@ -60,6 +64,11 @@ def acquire_weather(args, race: tuple, day: date, kind: str) -> dict:
                 "earliest_api_date_utc": end_utc.date() - timedelta(days=15),
                 "latest_available_utc_date": horizon,
             }
+    if checkpoint is not None:
+        effective_start = effective_start.replace(minute=0, second=0, microsecond=0)
+        floor = end_utc.replace(minute=0, second=0, microsecond=0)
+        if floor != end_utc and (floor + timedelta(hours=1)).date() <= horizon:
+            end_utc = floor + timedelta(hours=1)
     first_hour = effective_start.replace(minute=0, second=0, microsecond=0)
     if first_hour < effective_start:
         first_hour += timedelta(hours=1)
@@ -86,9 +95,12 @@ def acquire_weather(args, race: tuple, day: date, kind: str) -> dict:
     if not any(row["temperature_c"] is not None for row in rows):
         raise ValueError("provider returned no usable temperatures in the race window")
     with store.connect(args.db) as con:
+        if checkpoint is not None:
+            store.initialize(con)
         acquisition_id, count, inserted = store.save_acquisition(
             con, race_id, kind, provider_name, model or "best_match", url,
             payload, rows, retrieved_at, edition_date=day,
+            checkpoint=checkpoint.location if checkpoint else None,
         )
         store.checkpoint(con)
     return {
@@ -97,6 +109,21 @@ def acquire_weather(args, race: tuple, day: date, kind: str) -> dict:
         "acquisition_id": acquisition_id, "hours_loaded": count, "hours_expected": hours_expected,
         "response_hours_with_temperature": sum(row["temperature_c"] is not None for row in rows),
     }
+
+
+def acquire_forecasts(args, race: tuple, day: date, config: dict) -> list[dict]:
+    points = radar.course_checkpoints(config)
+    start = acquire_weather(args, race, day, "forecast")
+    entries = [start]
+    if start["status"] not in ("ingested", "already_present"):
+        return entries
+    for checkpoint in points.values():
+        try:
+            entry = acquire_weather(args, race, day, "forecast", checkpoint)
+        except (OSError, ValueError, RuntimeError, duckdb.Error) as exc:
+            entry = {"race_id": race[0], "date_local": day, "status": "failed", "error": str(exc)}
+        entries.append({**entry, "checkpoint_km": checkpoint.km, "checkpoint_name": checkpoint.name})
+    return entries
 
 
 def acquire_metar(args, race: tuple, day: date) -> dict:
@@ -156,13 +183,13 @@ def acquire_metar(args, race: tuple, day: date) -> dict:
 
 
 def monitor(args) -> int:
-    with args.watchlist.open("rb") as config:
-        targets = [
-            (entry["id"], entry["name"], entry["latitude"], entry["longitude"],
-             entry["timezone"], entry["date"], local_time(entry["window_start"]),
-             local_time(entry["window_end"]))
-            for entry in tomllib.load(config)["races"] if entry["monitor"]
-        ]
+    configs = radar.load_watchlist(args.watchlist)
+    targets = [
+        (entry["id"], entry["name"], entry["latitude"], entry["longitude"],
+         entry["timezone"], entry["date"], local_time(entry["window_start"]),
+         local_time(entry["window_end"]))
+        for entry in configs.values() if entry["monitor"]
+    ]
     with store.connect(args.db) as con:
         store.initialize(con)
         for race in targets:
@@ -177,7 +204,7 @@ def monitor(args) -> int:
                             "first_local_date": day - timedelta(days=14), "race_date": day})
             continue
         try:
-            entries.append(acquire_weather(args, race, day, "forecast"))
+            entries.extend(acquire_forecasts(args, race, day, configs[race_id]))
         except (OSError, ValueError, RuntimeError, duckdb.Error) as exc:
             entries.append({"race_id": race_id, "status": "failed", "error": str(exc)})
     result(entries)
@@ -304,6 +331,7 @@ def parser() -> argparse.ArgumentParser:
         if command in ("forecast", "archive"):
             sub.add_argument("--model")
         if command == "forecast":
+            sub.add_argument("--watchlist", type=Path, default=Path("data/races.toml"))
             sub.add_argument("--deterministic", action="store_true",
                              help="Use the deterministic endpoint instead of the ensemble")
         if command in ("archive", "metar"):
@@ -350,11 +378,16 @@ def main() -> int:
             brief(args)
         elif args.command == "radar":
             print(radar.report(args.db, args.watchlist, args.race_id, args.finish, args.wave))
+        elif args.command == "forecast":
+            race = open_race(args)
+            configs = radar.load_watchlist(args.watchlist) if args.watchlist.exists() else {}
+            acquisitions = acquire_forecasts(args, race, race[5], configs.get(args.race_id, {}))
+            result(acquisitions)
+            return int(any(entry["status"] == "failed" for entry in acquisitions))
         else:
             race = open_race(args)
-            days = [race[5]] if args.command == "forecast" else args.dates
             acquisitions = []
-            for day in days:
+            for day in args.dates:
                 try:
                     entry = (
                         acquire_metar(args, race, day) if args.command == "metar"

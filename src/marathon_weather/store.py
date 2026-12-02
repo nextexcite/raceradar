@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS engine.weather (
     precipitation_probability_pct DOUBLE,
     PRIMARY KEY (acquisition_id, valid_at)
 );
+CREATE TABLE IF NOT EXISTS engine.forecast_checkpoints (
+    acquisition_id VARCHAR PRIMARY KEY REFERENCES engine.acquisitions(acquisition_id),
+    distance_km DOUBLE NOT NULL,
+    latitude DOUBLE NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude DOUBLE NOT NULL CHECK (longitude BETWEEN -180 AND 180)
+);
 CREATE TABLE IF NOT EXISTS engine.ensemble_ranges (
     acquisition_id VARCHAR NOT NULL,
     valid_at TIMESTAMPTZ NOT NULL,
@@ -142,6 +148,7 @@ def get_race(con, race_id: str) -> tuple:
 def save_acquisition(
     con, race_id: str, kind: str, provider: str, model: str, request_url: str,
     payload: dict | str, rows: list[dict], retrieved_at: datetime, *, edition_date: date,
+    checkpoint: tuple[float, float, float] | None = None,
 ) -> tuple[str, int, bool]:
     if not rows:
         raise ValueError("refusing to save an acquisition with no weather samples")
@@ -155,10 +162,14 @@ def save_acquisition(
         canonical = json.dumps(stable, sort_keys=True, separators=(",", ":"), allow_nan=False)
         identity_digest = hashlib.sha256(canonical.encode()).hexdigest()
     day = retrieved_at.date().isoformat() if kind == "forecast" else ""
-    identity = json.dumps([
+    identity = [
         race_id, kind, provider, model, request_url, identity_digest, day, edition_date.isoformat(),
-    ])
-    acquisition_id = hashlib.sha256(identity.encode()).hexdigest()
+    ]
+    if checkpoint is not None:
+        if kind != "forecast":
+            raise ValueError("checkpoint acquisitions require a forecast")
+        identity.append(checkpoint)
+    acquisition_id = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     with transaction(con):
         existing = con.execute(
             "SELECT 1 FROM engine.acquisitions WHERE acquisition_id = ?", [acquisition_id]
@@ -169,6 +180,9 @@ def save_acquisition(
                 [acquisition_id, race_id, kind, provider, model, retrieved_at,
                  request_url, digest, raw, edition_date],
             )
+            if checkpoint is not None:
+                con.execute("INSERT INTO engine.forecast_checkpoints VALUES (?, ?, ?, ?)",
+                            [acquisition_id, *checkpoint])
             con.executemany(
                 "INSERT INTO engine.weather VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [(acquisition_id, row["valid_at"], *(row[key] for key in WEATHER_FIELDS))
