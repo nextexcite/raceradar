@@ -83,6 +83,23 @@ continues to use its live ensemble evidence. See the
 [benchmark results](docs/calibration-benchmark.md) for the model comparison and
 coverage limits.
 
+The course-local v2 experiment adds a partially pooled hourly bias fit and
+evaluates a separate race-morning station update. Its replay reports errors
+at the start, midrace and finish of a four-hour race, changes from the start,
+and errors at available organizer checkpoints. To reproduce the replay,
+extract the course-calibration evidence archive and run the command below.
+
+```bash
+uv run --locked python scripts/replay_course_calibration.py \
+  --archive /path/to/evidence/raw \
+  --observations /path/to/evidence/station-history.csv \
+  --reference /path/to/evidence/reference.json \
+  --output /path/to/replay.json
+```
+
+V2 is a shadow model. Lower errors at the city stations did not translate to
+reliable estimates at the Tokyo start and finish reported by the organizer.
+
 ## Capture weather
 
 ```bash
